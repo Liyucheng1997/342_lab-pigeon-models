@@ -19,8 +19,18 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8342
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.ThreadingTCPServer(('', port), NoCacheHandler) as httpd:
+    # Windows（Hyper-V / WSL）有时会保留一段端口，默认端口不可用时自动换一个
+    httpd = None
+    for p in (port, port + 10000, 0):
+        try:
+            httpd = socketserver.ThreadingTCPServer(('', p), NoCacheHandler)
+            break
+        except OSError as e:
+            print(f'端口 {p} 不可用（{e}），换一个端口……')
+    if httpd is None:
+        sys.exit(1)
+    port = httpd.server_address[1]
+    with httpd:
         print(f'鸽子生态模拟：http://localhost:{port}  （模型检视：http://localhost:{port}/viewer.html）')
         httpd.serve_forever()
 

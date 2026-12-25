@@ -5,23 +5,23 @@ import * as THREE from 'three';
 export const MORPHS = {
   blueBar: {
     label: '灰色双斑（野生型 · 原鸽）',
-    head: '#6a7283', neck: '#465062', back: '#8b95a4', shield: '#a0a9b6',
-    breast: '#7a8292', belly: '#9aa3b0', rump: '#e9ecef', flight: '#4b515b',
-    bar: '#202126', tail: '#7f8896', tailBand: '#26272c', down: '#c9cfd6',
+    head: '#626977', neck: '#4a5160', back: '#7b8390', shield: '#838b97',
+    breast: '#868d99', belly: '#90979f', rump: '#e9ecef', flight: '#4b515b',
+    bar: '#2a2829', tail: '#646b77', tailBand: '#1d1d21', down: '#c9cfd6',
     iridescence: 1.0, checker: 0, pied: 0, beak: '#2a2a2c', cere: '#f1f0ea',
   },
   checker: {
     label: '灰色雨点（瓦灰斑）',
-    head: '#5c6372', neck: '#4b5261', back: '#7b8493', shield: '#8f98a6',
-    breast: '#6b7383', belly: '#858e9b', rump: '#7b8493', flight: '#3c414a',
-    bar: '#24252a', tail: '#6f7886', tailBand: '#1f2024', down: '#b8bec6',
+    head: '#5c6372', neck: '#4b5261', back: '#6f7784', shield: '#7f8794',
+    breast: '#717884', belly: '#7e858f', rump: '#6f7784', flight: '#3c414a',
+    bar: '#24252a', tail: '#5c636f', tailBand: '#1b1c20', down: '#b8bec6',
     iridescence: 1.0, checker: 0.55, pied: 0, beak: '#2a2a2c', cere: '#f1f0ea',
   },
   red: {
     label: '灰红（红双斑）',
-    head: '#c7b3a8', neck: '#b49487', back: '#d8c7bd', shield: '#e3d6cd',
-    breast: '#c59c8c', belly: '#d9c9bf', rump: '#e8dfd8', flight: '#c8b5aa',
-    bar: '#8a3c28', tail: '#d6c6bc', tailBand: '#cbb7aa', down: '#efe7e1',
+    head: '#b3a39b', neck: '#a58b81', back: '#bfb1a9', shield: '#c9beb6',
+    breast: '#b39a90', belly: '#c4b8b0', rump: '#cfc6bf', flight: '#c8b5aa',
+    bar: '#7d4534', tail: '#c2b6ae', tailBand: '#b5a69c', down: '#efe7e1',
     iridescence: 0.55, checker: 0, pied: 0, beak: '#d9b3a2', cere: '#f3efe9',
   },
   dark: {
@@ -33,17 +33,17 @@ export const MORPHS = {
   },
   white: {
     label: '纯白（隐性白）',
-    head: '#f4f2ee', neck: '#efede8', back: '#f2f0ec', shield: '#f6f4f0',
-    breast: '#efede9', belly: '#f6f4f0', rump: '#f8f6f2', flight: '#ebe8e2',
-    bar: '#e9e6e0', tail: '#f0eeea', tailBand: '#e6e3dd', down: '#ffffff',
+    head: '#dedcd7', neck: '#dad8d3', back: '#dbd9d4', shield: '#dedcd7',
+    breast: '#dad8d3', belly: '#dedcd7', rump: '#dfddd8', flight: '#d5d2cc',
+    bar: '#d9d6d0', tail: '#dad8d3', tailBand: '#d4d1cb', down: '#e2e0dc',
     iridescence: 0.15, checker: 0, pied: 0, beak: '#e3c5b5', cere: '#f7f4ee',
   },
   pied: {
     label: '花斑（灰色双斑 + 白花）',
-    head: '#6e7686', neck: '#5c6474', back: '#8f99a8', shield: '#a9b2bf',
-    breast: '#7d8595', belly: '#9aa3b0', rump: '#e9ecef', flight: '#4b515b',
-    bar: '#202126', tail: '#7f8896', tailBand: '#26272c', down: '#c9cfd6',
-    iridescence: 0.9, checker: 0, pied: 0.38, beak: '#9b8278', cere: '#f1f0ea',
+    head: '#646b79', neck: '#4e5563', back: '#7f8793', shield: '#8a929e',
+    breast: '#80878f', belly: '#90979f', rump: '#e9ecef', flight: '#4b515b',
+    bar: '#2a2829', tail: '#646b77', tailBand: '#1d1d21', down: '#c9cfd6',
+    iridescence: 0.9, checker: 0, pied: 0.32, beak: '#9b8278', cere: '#f1f0ea',
   },
 };
 

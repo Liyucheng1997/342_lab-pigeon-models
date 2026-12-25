@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { PigeonModel } from './PigeonModel.js';
+import { NECK_BASE } from './BodySurface.js';
 import { clamp, lerp, damp, dampAngle, smoothstep, rand, noise1, TAU } from '../utils/math.js';
 
 // =====================================================================================
@@ -10,21 +12,23 @@ import { clamp, lerp, damp, dampAngle, smoothstep, rand, noise1, TAU } from '../
 // =====================================================================================
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const _tip = V3();
+const NECK_REST = V3(0, 0.86, 0.51);
 const _v = V3(), _v2 = V3(), _v3 = V3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _m = new THREE.Matrix4();
 
-export const STAND_HEAD = Object.freeze({ x: 0, y: 0.18, z: 0.074 });
+export const STAND_HEAD = Object.freeze({ x: 0, y: 0.192, z: 0.058 });
 
 function defaults() {
   return {
-    bodyHeight: 0.1, bodyPitch: -0.38, bodyRoll: 0, bodyForward: 0,
+    bodyHeight: 0.099, bodyPitch: -0.56, bodyRoll: 0, bodyForward: 0,
     head: V3(STAND_HEAD.x, STAND_HEAD.y, STAND_HEAD.z),
-    headPitch: 0.15, headYaw: 0, headRoll: 0,
+    headPitch: 0.12, headYaw: 0, headRoll: 0,
     neckPuff: 0, crop: 0, fluff: 0,
     foldL: 1, foldR: 1, raiseL: 0, raiseR: 0, droop: 0, spread: 1, sweep: 0, twist: 0,
-    tailSpread: 0, tailPitch: 0.22, tailYaw: 0,
+    tailSpread: 0.03, tailPitch: 0.17, tailYaw: 0,
     lid: 0, beak: 0, toeCurl: 0,
   };
 }
@@ -156,7 +160,7 @@ export class PigeonAnimator {
       shakeRoll = Math.sin(this.time * 70) * 0.12 * k;
     }
     // 振翅时躯干随下扑上下起伏
-    let flapAngle = 0, flex = 0, twist = c.twist;
+    let flapAngle = 0, flex = 0, twist = c.twist, bend = 0;
     const F = this.flap;
     if (F.active) {
       F.phase += TAU * F.freq * dt;
@@ -164,6 +168,7 @@ export class PigeonAnimator {
       const cphase = Math.cos(F.phase);
       flapAngle = F.bias + F.amp * s * (1 - F.glide);
       flex = F.flexAmt * Math.max(0, cphase) * (1 - F.glide);
+      bend = -cphase * 0.13 * F.amp * (1 - F.glide) + (F.glide ? 0.05 : 0.02); // 下扑时飞羽受压上弯，上挥时下垂
       twist += (cphase < 0 ? -0.22 : 0.18) * F.amp * (1 - F.glide);
       bodyY += -0.004 * s * F.amp * (1 - F.glide);
       // 翼尖在背上方相碰：起飞拍翅声
@@ -178,11 +183,11 @@ export class PigeonAnimator {
     // ---- 翅膀 ----
     const shellFold = (fold) => fold;
     m.setWing(0, {
-      fold: F.active ? Math.max(0, c.foldL * 0.2) : shellFold(c.foldL), flap: flapAngle, flex, twist,
+      fold: F.active ? Math.max(0, c.foldL * 0.2) : shellFold(c.foldL), flap: flapAngle, flex, twist, bend,
       raise: c.raiseL, droop: c.droop, spread: c.spread + (F.active ? flex * 0.3 : 0), sweep: c.sweep,
     });
     m.setWing(1, {
-      fold: F.active ? Math.max(0, c.foldR * 0.2) : shellFold(c.foldR), flap: flapAngle, flex, twist,
+      fold: F.active ? Math.max(0, c.foldR * 0.2) : shellFold(c.foldR), flap: flapAngle, flex, twist, bend,
       raise: c.raiseR, droop: c.droop, spread: c.spread + (F.active ? flex * 0.3 : 0), sweep: c.sweep,
     });
 
@@ -274,8 +279,9 @@ export class PigeonAnimator {
       // 0–0.4 向下冲；0.4–0.55 接触；0.55–1 抬起
       const k = p < 0.4 ? smoothstep(0, 0.4, p) : p < 0.55 ? 1 : 1 - smoothstep(0.55, 1, p);
       const tgtLocal = this.m.root.worldToLocal(_v2.copy(P.target));
-      // 头部枢轴应位于喙尖目标上方、略后
-      const pivot = _v3.set(tgtLocal.x, tgtLocal.y + 0.024, tgtLocal.z - 0.03);
+      // 头部枢轴的位置由喙尖偏移反推，让喙尖正好落在目标上
+      const tip = PigeonModel.billTip(1.2, _tip);
+      const pivot = _v3.set(tgtLocal.x, tgtLocal.y - tip.y, tgtLocal.z - tip.z);
       target.lerp(pivot, k);
       pitch = lerp(pitch, 1.2, k);
       yaw = lerp(yaw, Math.atan2(tgtLocal.x, Math.max(0.02, tgtLocal.z)) * 0.6, k);
@@ -326,7 +332,11 @@ export class PigeonAnimator {
     const body = this.m.body;
     body.updateMatrix();
     _m.copy(body.matrix).invert();
-    this.m.head.position.copy(local).applyMatrix4(_m);
+    const hp = this.m.head.position.copy(local).applyMatrix4(_m);
+    // 头枢轴与颈根至少隔一段距离：缩颈休息时头搁在肩上，而不是陷进身体里
+    _v3.copy(hp).sub(NECK_BASE);
+    const need = 0.040 - _v3.dot(NECK_REST);
+    if (need > 0 && Math.abs(_v3.x) < 0.02 && _v3.y > -0.03) hp.addScaledVector(NECK_REST, need);
     _e.set(pitch, yaw, roll, 'YXZ');
     _q.setFromEuler(_e);
     _q2.copy(body.quaternion).invert();
@@ -367,7 +377,7 @@ export class PigeonAnimator {
       const f = this.feet[i];
       const side = i === 0 ? 1 : -1;
       f.ideal = f.ideal || V3();
-      f.ideal.set(side * 0.021, 0, 0.006 + lead + this.c.bodyForward);
+      f.ideal.set(side * 0.0185, 0, 0.006 + lead + this.c.bodyForward);
       root.localToWorld(f.ideal);
       f.ideal.y = this.groundY(f.ideal.x, f.ideal.z) + 0.0024;
       if (mode === 'oneLeg' && i === 1) continue;
@@ -397,7 +407,7 @@ export class PigeonAnimator {
       const side = i === 0 ? 1 : -1;
       if (mode === 'oneLeg' && i === 1) {
         // 单脚站立休息：另一只脚收进腹羽
-        m.setLegAngles(i, 0.2, -2.3, 0);
+        m.setLegAngles(i, 0.62, -2.62, 0);
         m.setToeCurl(i, 1);
         m.levelFoot(i, 0.5);
         f.init = false;

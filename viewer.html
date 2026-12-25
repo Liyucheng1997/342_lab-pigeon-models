@@ -30,19 +30,23 @@
 <div id="app"></div>
 <section class="panel" id="viewer-panel">
   <h1>🧬 鸽子模型检视</h1>
-  <p class="sub">程序化建模 · 约 150 片独立羽毛 · 可动骨骼</p>
+  <p class="sub">程序化建模 · 四千余片独立羽毛 · 可动骨骼</p>
   <div class="section-title">姿态 / 动作</div>
   <div class="chips" id="poses"></div>
   <div id="pose-note"></div>
+  <div class="section-title">镜头</div>
+  <div class="chips" id="views"></div>
+  <div class="section-title">光线</div>
+  <div class="chips" id="lights"></div>
   <div class="section-title">羽色型</div>
   <div class="chips" id="morphs"></div>
   <div class="section-title">性别</div>
   <div class="chips" id="sexes"></div>
   <div class="section-title">显示</div>
   <div class="toggles">
-    <label><input type="checkbox" id="turntable" checked /> 转台自动旋转</label>
+    <label><input type="checkbox" id="turntable" /> 转台自动旋转</label>
     <label><input type="checkbox" id="slowmo" /> 慢动作（0.25×）</label>
-    <label><input type="checkbox" id="shell" checked /> 收拢时使用翼面（关闭可看到逐片覆羽）</label>
+    <label><input type="checkbox" id="dof" checked /> 浅景深（长焦镜头效果）</label>
   </div>
   <a class="back" href="./index.html">← 返回生态模拟</a>
 </section>
@@ -50,12 +54,13 @@
 <aside class="panel" id="anatomy">
   <h3>外形特征（均已建模）</h3>
   <dl>
+    <dt>体羽</dt><dd>约 3500 片小羽从头到脚逐片生长，按羽区改变长短、疏密与朝向：面部短而细，颈羽末端松散，胸腹细密，尾下长而软。寒冷或睡觉时整体竖起。</dd>
     <dt>蜡膜（鼻瘤）</dt><dd>喙基部上方两团白色粉状隆起，覆盖鼻孔；成年雄鸽更大。</dd>
     <dt>虹膜</dt><dd>成鸟多为橙红色，带放射状纹理；白鸽常为暗色“牛眼”。眼周有一圈裸露的眼环。</dd>
     <dt>虹彩颈羽</dt><dd>颈部的绿色与紫色金属光泽是薄膜干涉形成的结构色，转动视角颜色会变化；雄鸽更强，幼鸽几乎没有。</dd>
     <dt>颈部</dt><dd>可伸缩的柔性颈：行走时“点头”、饮水时伸到水面、求偶时鼓胀（嗉囊充气）、理羽时扭转近 180°。</dd>
     <dt>翼斑</dt><dd>灰色双斑型在收拢的翅膀上有两道黑色横斑（大覆羽末端与次级飞羽中段）。雨点型则在翼盾上有深色斑点。</dd>
-    <dt>飞羽</dt><dd>每侧 10 枚初级飞羽（形成尖翼）、11 枚次级飞羽（含三级飞羽），外加大/中/小覆羽、初级覆羽、小翼羽与肩羽，翅膀收拢时呈“Z”字折叠。翼下覆羽颜色较浅。</dd>
+    <dt>飞羽</dt><dd>每侧 10 枚初级飞羽（形成尖翼）、13 枚次级与三级飞羽，外加大/中/小覆羽、初级覆羽、小翼羽、肩羽与翼下覆羽，共约 250 片。收拢与展开是同一批羽毛的连续变形。翼下覆羽颜色较浅。</dd>
     <dt>腰部白斑与尾带</dt><dd>原鸽下背有一块白斑，飞行时可见；12 枚尾羽末端有一道黑色次端带，外侧尾羽外翈白色。</dd>
     <dt>脚</dt><dd>不等趾足：三趾向前、一趾向后，适合在地面行走和抓握窗台。跗跖为红色，覆盖盾状角质鳞，趾端有深色爪。胫部被体羽覆盖。</dd>
   </dl>

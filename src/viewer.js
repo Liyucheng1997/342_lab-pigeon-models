@@ -1,79 +1,97 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PigeonModel } from './pigeon/PigeonModel.js';
 import { PigeonAnimator } from './pigeon/PigeonAnimator.js';
+import { initFeatherAtlas } from './pigeon/FeatherAtlas.js';
 import { applyPose, PREEN_SPOTS } from './pigeon/Poses.js';
 import { MORPHS } from './pigeon/Plumage.js';
-import { getTextures } from './utils/textures.js';
+import { LIGHT_PRESETS, PhotoPipeline, applySky, bakeEnvironment, makeSky, detailStone, scatterGrit, stoneTextures } from './render/Studio.js';
 
 // =====================================================================================
-//  模型检视页：在转台上展示单只鸽子的各种姿态与动作
+//  模型检视页：像拍鸟一样近距离观察单只鸽子的各种姿态与动作
 // =====================================================================================
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.getElementById('app').appendChild(renderer.domElement);
+initFeatherAtlas(renderer);
+const photo = new PhotoPipeline(renderer);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#1b2029');
-scene.fog = new THREE.Fog('#1b2029', 3, 9);
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.55;
+const sky = makeSky();
+sky.material.uniforms.uBokeh.value = 1;
+scene.add(sky);
 
-const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.01, 50);
-camera.position.set(0.62, 0.32, 0.72);
+const camera = new THREE.PerspectiveCamera(20, innerWidth / innerHeight, 0.03, 60);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 0.14, 0);
 controls.enableDamping = true;
-controls.autoRotate = true;
-controls.autoRotateSpeed = 1.2;
-controls.minDistance = 0.18;
-controls.maxDistance = 3;
+controls.autoRotateSpeed = 0.9;
+controls.minDistance = 0.16;
+controls.maxDistance = 4;
 controls.maxPolarAngle = Math.PI * 0.62;
 
-const key = new THREE.DirectionalLight('#fff1dc', 3.0);
-key.position.set(1.2, 2.2, 1.4);
+const key = new THREE.DirectionalLight('#ffffff', 3);
 key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -0.6, right: 0.6, top: 0.6, bottom: -0.6, near: 0.5, far: 6 });
-key.shadow.bias = -0.0003;
-const rim = new THREE.DirectionalLight('#9fc4ff', 1.6);
-rim.position.set(-1.5, 1.2, -1.6);
-scene.add(key, rim, new THREE.HemisphereLight('#d9e6ff', '#3a3226', 0.5));
+key.shadow.mapSize.set(4096, 4096);
+Object.assign(key.shadow.camera, { left: -0.42, right: 0.42, top: 0.42, bottom: -0.42, near: 0.5, far: 5 });
+key.shadow.bias = -0.00025;
+key.shadow.normalBias = 0.0006;
+key.shadow.radius = 2.2;
+const rim = new THREE.DirectionalLight('#b9d2ff', 0);
+rim.position.set(-1.4, 1.1, -1.7);
+scene.add(key, key.target, rim);
 
-// 展台
-const tex = getTextures();
-const paving = tex.paving.clone();
-paving.needsUpdate = true;
-paving.repeat.set(2, 2);
-const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.82, 0.04, 64), new THREE.MeshStandardMaterial({ map: paving, roughness: 0.9, color: '#d8d2c8' }));
-pedestal.position.y = -0.02;
-pedestal.receiveShadow = true;
-scene.add(pedestal);
-const water = new THREE.Mesh(new THREE.CircleGeometry(0.16, 40).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#4d5e68', roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.8 }));
-water.position.set(0, 0.006, 0.17);
+// 地面：旧石板，外圈渐隐到远景
+const stone = stoneTextures();
+for (const t of [stone.map, stone.bump]) t.repeat.set(26, 26);
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(9, 96).rotateX(-Math.PI / 2),
+  detailStone(new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bump, bumpScale: 2.2, roughness: 0.88, color: '#fff3e2' })),
+);
+ground.receiveShadow = true;
+const grit = scatterGrit();
+scene.add(ground, grit);
+const water = new THREE.Mesh(new THREE.CircleGeometry(0.15, 64).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#2f3a3d', roughness: 0.03, clearcoat: 1, transparent: true, opacity: 0.72 }));
+water.position.set(0, 0.004, 0.19);
 water.visible = false;
 scene.add(water);
+
+let lightKey = 'sun', envRT = null;
+function setLight(k) {
+  lightKey = k;
+  const p = LIGHT_PRESETS[k];
+  applySky(sky, p);
+  envRT?.dispose();
+  envRT = bakeEnvironment(renderer, p);
+  scene.environment = envRT.texture;
+  scene.environmentIntensity = p.env;
+  key.color.set(p.sunColor); key.intensity = p.sunI;
+  key.userData.dir = new THREE.Vector3(...p.sun).normalize();
+  rim.intensity = p.rim;
+  renderer.toneMappingExposure = p.exposure;
+  scene.fog = new THREE.Fog(new THREE.Color(p.ground).lerp(new THREE.Color(p.horizon), 0.12).multiplyScalar(0.55 * p.gain), 2.5, 9);
+}
+setLight('sun');
+renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(() => setLight(lightKey)));
 
 let model = null, anim = null;
 let morph = 'blueBar', sex = 'male';
 let poseKey = 'stand';
 let poseT = 0;
-let shellsEnabled = true;
 
 function build() {
+  const yaw = model?.root.rotation.y ?? 0;
   if (model) { scene.remove(model.root); model.dispose(); }
   model = new PigeonModel({ morph, sex, seed: 7, size: sex === 'male' ? 1.04 : 0.97 });
-  model.shellsEnabled = shellsEnabled;
   anim = new PigeonAnimator(model);
   anim.groundY = () => 0;
   scene.add(model.root);
   setPose(poseKey);
+  model.root.rotation.y = yaw;
+  anim.snap();
 }
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -81,7 +99,7 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 // ---------------------------------------------------------------- 姿态库
 const POSE_LIST = {
   stand: {
-    label: '站立', note: '静息站姿：身体约 25° 上仰，颈部收短呈 S 形，尾羽略下垂。头部会不时快速转动，用一侧眼睛观察（鸽子单眼视野约 170°）。',
+    label: '站立', note: '静息站姿：身体约 30° 上仰，颈部收短呈 S 形，尾羽略下垂。头部会不时快速转动，用一侧眼睛观察（鸽子单眼视野约 170°）。',
     enter() { applyPose(anim, 'stand'); },
   },
   walk: {
@@ -104,7 +122,7 @@ const POSE_LIST = {
       this.t -= dt;
       if (this.t <= 0 && !anim.pecking) {
         this.t = 0.9;
-        const g = V3((Math.random() - 0.5) * 0.04, 0.003, 0.085);
+        const g = V3((Math.random() - 0.5) * 0.04, 0.003, 0.115);
         model.root.localToWorld(g);
         anim.peck(g);
         setTimeout(() => (anim.swallow = 1), 380);
@@ -117,19 +135,19 @@ const POSE_LIST = {
   },
   fly: {
     label: '平飞振翅', note: '平飞时每秒振翅约 6–7 次：下扑时翅膀完全伸展并内旋，上挥时肘、腕弯曲收拢以减小阻力；双脚收向后方，尾羽略张开用于转向。',
-    enter() { model.root.position.y = 0.2; anim.legMode = 'air'; anim.set({ bodyPitch: 0.05, bodyHeight: 0.1, head: V3(0, 0.125, 0.105), headPitch: -0.05, tailSpread: 0.2, tailPitch: 0, foldL: 0, foldR: 0 }); anim.startFlap({ freq: 6.5, amp: 0.78, bias: 0.08, flexAmt: 0.45, glide: 0 }); anim.lookAround = false; },
+    enter() { model.root.position.y = 0.2; anim.legMode = 'air'; anim.set({ bodyPitch: 0.05, bodyHeight: 0.1, head: V3(0, 0.114, 0.106), headPitch: 0.02, tailSpread: 0.2, tailPitch: 0, foldL: 0, foldR: 0 }); anim.startFlap({ freq: 6.5, amp: 0.78, bias: 0.08, flexAmt: 0.45, glide: 0 }); anim.lookAround = false; },
   },
   takeoff: {
     label: '起飞拍翅', note: '起飞时振翅频率更高、幅度更大，翼尖在背部上方相互拍击发出清脆的“啪啪”声；受惊起飞时这声音也是给同伴的警报。',
-    enter() { model.root.position.y = 0.12; anim.legMode = 'air'; anim.set({ bodyPitch: -0.6, head: V3(0, 0.15, 0.1), headPitch: 0.4, tailSpread: 0.9, tailPitch: 0.15, foldL: 0, foldR: 0 }); anim.startFlap({ freq: 9, amp: 1.15, bias: 0.15, flexAmt: 0.6, clap: true }); anim.lookAround = false; },
+    enter() { model.root.position.y = 0.12; anim.legMode = 'air'; anim.set({ bodyPitch: -0.6, head: V3(0, 0.150, 0.098), headPitch: 0.1, tailSpread: 0.9, tailPitch: 0.15, foldL: 0, foldR: 0 }); anim.startFlap({ freq: 9, amp: 1.15, bias: 0.15, flexAmt: 0.6, clap: true }); anim.lookAround = false; },
   },
   glide: {
     label: 'V 形滑翔', note: '雄鸽的炫耀飞行：用力拍翅后双翅上举成 V 字形滑翔，尾羽张开。',
-    enter() { model.root.position.y = 0.2; anim.legMode = 'air'; anim.set({ bodyPitch: 0.05, head: V3(0, 0.125, 0.105), headPitch: -0.05, tailSpread: 0.75, tailPitch: 0, foldL: 0, foldR: 0, sweep: 0.15 }); anim.startFlap({ freq: 6, amp: 0, bias: 0.5, glide: 1 }); anim.lookAround = false; },
+    enter() { model.root.position.y = 0.2; anim.legMode = 'air'; anim.set({ bodyPitch: 0.05, head: V3(0, 0.114, 0.106), headPitch: 0.02, tailSpread: 0.75, tailPitch: 0, foldL: 0, foldR: 0, sweep: 0.15 }); anim.startFlap({ freq: 6, amp: 0, bias: 0.5, glide: 1 }); anim.lookAround = false; },
   },
   land: {
     label: '着陆拉平', note: '降落前身体大角度上仰，尾羽完全张开当作减速板，翅膀快速向前扑动，双腿前伸准备着地。',
-    enter() { model.root.position.y = 0.12; anim.legMode = 'land'; anim.set({ bodyPitch: -0.95, head: V3(0, 0.125, 0.105), headPitch: 0.9, tailSpread: 1, tailPitch: -0.25, foldL: 0, foldR: 0, sweep: -0.25, spread: 1.1 }); anim.startFlap({ freq: 8.5, amp: 1.05, bias: 0.2, flexAmt: 0.55 }); anim.lookAround = false; },
+    enter() { model.root.position.y = 0.12; anim.legMode = 'land'; anim.set({ bodyPitch: -0.95, head: V3(0, 0.158, 0.088), headPitch: 0.35, tailSpread: 1, tailPitch: -0.25, foldL: 0, foldR: 0, sweep: -0.25, spread: 1.1 }); anim.startFlap({ freq: 8.5, amp: 1.05, bias: 0.2, flexAmt: 0.55 }); anim.lookAround = false; },
   },
   court: {
     label: '求偶鞠躬', note: '雄鸽颈羽蓬起、嗉囊充气鼓胀，尾羽展开拖在地上，一边“鞠躬”一边发出咕咕声，还会原地转圈。',
@@ -145,7 +163,8 @@ const POSE_LIST = {
     label: '吸吮饮水', note: '把喙插入水中像吸管一样连续吸水，喉部有节奏地抽动，整个过程不需要抬头——这是鸠鸽类特有的饮水方式。',
     enter() { water.visible = true; this.p = 0; },
     update(t, dt) {
-      applyPose(anim, 'stand', { bodyPitch: -0.12, bodyHeight: 0.095, head: V3(0, 0.032, 0.085), headPitch: 1.22, tailPitch: 0.05 });
+      const tip = PigeonModel.billTip(1.22);
+      applyPose(anim, 'stand', { bodyPitch: -0.02, bodyHeight: 0.092, head: V3(0, -0.002 - tip.y, 0.118 - tip.z), headPitch: 1.22, tailPitch: 0.05 });
       anim.lookAround = false; anim.headBob = false;
       this.p -= dt;
       if (this.p <= 0) { this.p = 0.55; anim.swallow = 1; }
@@ -170,11 +189,11 @@ const POSE_LIST = {
   },
   sunbathe: {
     label: '日光浴', note: '侧卧在地上，把朝阳一侧的翅膀高高张开、尾羽展开，眼睛半闭，让阳光照进羽毛之间。',
-    enter() { applyPose(anim, 'sit', { bodyHeight: 0.06, bodyRoll: 0.55, fluff: 0.8, raiseL: 0.75, foldL: 0.25, tailSpread: 0.85, head: V3(0.02, 0.135, 0.06), headRoll: 0.5, lid: 0.6 }); anim.legMode = 'sit'; },
+    enter() { applyPose(anim, 'sit', { bodyHeight: 0.06, bodyRoll: 0.5, fluff: 0.8, raiseL: 0.75, foldL: 0.2, tailSpread: 0.85, head: V3(-0.02, 0.150, 0.062), headRoll: 0.5, lid: 0.6 }); anim.legMode = 'sit'; },
   },
   sleep: {
     label: '睡眠', note: '夜间单脚站立或伏卧，把头缩进蓬松的颈羽与肩羽中，全身羽毛蓬起保温，双眼闭合。',
-    enter() { applyPose(anim, 'oneLeg', { lid: 1, fluff: 1, head: V3(0, 0.138, 0.032), headPitch: 0.6 }); anim.legMode = 'oneLeg'; anim.lookAround = false; },
+    enter() { applyPose(anim, 'oneLeg', { lid: 1, fluff: 1 }); anim.legMode = 'oneLeg'; anim.lookAround = false; },
   },
   stretch: {
     label: '伸展', note: '“单侧翼腿伸展”：一侧翅膀连同同侧的腿一起向后伸展，尾羽张开；醒来或长时间休息后常见。',
@@ -205,7 +224,7 @@ function setPose(key) {
   anim.localVel.set(0, 0, 0);
   model.root.position.set(0, 0, 0);
   model.root.rotation.y = 0;
-  controls.target.set(0, key === 'fly' || key === 'glide' ? 0.3 : 0.14, 0);
+  if (prev && prev !== POSE_LIST[key]) setView(['fly', 'glide', 'takeoff', 'land', 'spread'].includes(key) ? 'wide' : 'body');
   const P = POSE_LIST[key];
   P.enter?.call(P);
   setNote(P.note);
@@ -247,28 +266,87 @@ for (const [k, label] of [['male', '♂ 雄鸽'], ['female', '♀ 雌鸽']]) {
   };
   sexEl.appendChild(b);
 }
+// ---- 镜头 ----
+const VIEWS = {
+  body: { label: '全身', pos: [1.02, 0.17, 0.52], at: [0, 0.112, -0.012], fov: 20 },
+  head: { label: '头部', pos: [0.40, 0.215, 0.17], at: [0, 0.188, 0.082], fov: 18 },
+  wing: { label: '翼羽', pos: [0.52, 0.20, -0.12], at: [0.02, 0.115, -0.03], fov: 20 },
+  foot: { label: '脚', pos: [0.36, 0.055, 0.30], at: [0, 0.022, 0.015], fov: 18 },
+  front: { label: '正面', pos: [0.18, 0.15, 1.15], at: [0, 0.115, 0], fov: 19 },
+  back: { label: '背面', pos: [0.35, 0.55, -1.0], at: [0, 0.11, -0.04], fov: 20 },
+  wide: { label: '展翅', pos: [1.05, 0.62, -1.35], at: [0, 0.13, -0.02], fov: 26 },
+};
+let viewKey = 'body';
+function setView(k) {
+  const v = VIEWS[k];
+  viewKey = k;
+  const up = model ? model.root.position.y : 0;
+  camera.position.set(...v.pos); controls.target.set(...v.at);
+  camera.position.y += up; controls.target.y += up;
+  camera.fov = v.fov;
+  camera.updateProjectionMatrix();
+  controls.update();
+  for (const b of document.querySelectorAll('#views button')) b.classList.toggle('on', b.dataset.k === k);
+}
+const chips = (id, entries, current, pick) => {
+  const el = document.getElementById(id);
+  for (const [k, v] of Object.entries(entries)) {
+    const b = document.createElement('button');
+    b.textContent = v.label; b.dataset.k = k;
+    b.classList.toggle('on', k === current);
+    b.onclick = () => { for (const o of el.children) o.classList.toggle('on', o === b); pick(k); };
+    el.appendChild(b);
+  }
+};
+chips('views', VIEWS, viewKey, setView);
+chips('lights', LIGHT_PRESETS, lightKey, setLight);
 document.getElementById('turntable').onchange = (e) => (controls.autoRotate = e.target.checked);
 let slow = 1;
 document.getElementById('slowmo').onchange = (e) => (slow = e.target.checked ? 0.25 : 1);
-document.getElementById('shell').onchange = (e) => {
-  shellsEnabled = e.target.checked;
-  model.shellsEnabled = shellsEnabled;
-};
+document.getElementById('dof').onchange = (e) => (photo.enabled = e.target.checked);
 
 build();
+setView('body');
+
+const _head = new THREE.Vector3();
+let focus = 1;
+function draw(dt) {
+  controls.update();
+  // 阴影相机跟着鸽子走，保证羽毛级别的阴影精度
+  const c = model.root.position;
+  key.target.position.set(c.x, c.y + 0.1, c.z);
+  key.position.copy(key.target.position).addScaledVector(key.userData.dir, 2.4);
+  // 对焦在离镜头更近的那只眼睛所在平面；拍局部时对焦画面中心
+  model.head.getWorldPosition(_head);
+  const dT = camera.position.distanceTo(controls.target), dH = camera.position.distanceTo(_head);
+  const nearHead = controls.target.distanceTo(_head) < 0.06;
+  focus = THREE.MathUtils.lerp(focus, nearHead ? dH - 0.02 : Math.min(dT, Math.max(dH, dT - 0.06)) - 0.02, dt ? 1 - Math.exp(-dt * 10) : 1);
+  photo.render(scene, camera, focus);
+}
 
 const clock = new THREE.Clock();
-function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05) * slow;
+let frozen = false;
+function tick(dt) {
   poseT += dt;
   const P = POSE_LIST[poseKey];
   P.update?.call(P, poseT, dt);
   anim.update(dt);
-  controls.update();
-  renderer.render(scene, camera);
 }
-renderer.setAnimationLoop(frame);
-window.viewer = { setPose, step: (s) => { for (let i = 0; i < s * 30; i++) { poseT += 1 / 30; POSE_LIST[poseKey].update?.call(POSE_LIST[poseKey], poseT, 1 / 30); anim.update(1 / 30); } controls.update(); renderer.render(scene, camera); }, camera, controls };
+const loop = () => {
+  if (renderer.getContext().isContextLost()) return;
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!frozen) tick(dt * slow);
+  draw(dt);
+};
+renderer.setAnimationLoop(loop);
+renderer.domElement.addEventListener('webglcontextrestored', () => { renderer.setAnimationLoop(null); setTimeout(() => renderer.setAnimationLoop(loop)); });
+window.viewer = {
+  setPose, setView, setLight, camera, controls, renderer, scene, photo, key,
+  get model() { return model; }, get anim() { return anim; },
+  setMorph(k) { morph = k; build(); },
+  freeze(v = true) { frozen = v; },
+  step(s, hz = 60) { for (let i = 0; i < s * hz; i++) tick(1 / hz); draw(0); },
+};
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;

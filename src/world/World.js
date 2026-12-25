@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getTextures } from '../utils/textures.js';
+import { detailStone, stoneTextures } from '../render/Studio.js';
 import { rand, clamp, smoothstep, lerp } from '../utils/math.js';
 import { Food } from './Food.js';
 import { Nest } from './Nest.js';
@@ -89,7 +90,8 @@ export class World {
   _buildLights() {
     this.sun = new THREE.DirectionalLight('#fff3dc', 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(4096, 4096);
+    this.shadowHalf = 9;
     const sc = this.sun.shadow.camera;
     sc.left = -9; sc.right = 9; sc.top = 9; sc.bottom = -9; sc.near = 1; sc.far = 120;
     this.sun.shadow.bias = -0.0004;
@@ -102,11 +104,11 @@ export class World {
 
   // ------------------------------------------------------------------ 地面
   _buildGround() {
-    const paving = this.tex.paving;
-    paving.repeat.set(28, 28);
+    const stone = stoneTextures();
+    for (const t of [stone.map, stone.bump]) t.repeat.set(36, 36);
     const g = new THREE.PlaneGeometry(64, 64);
     g.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ map: paving, roughness: 0.92, color: '#e6e1d7' });
+    const mat = detailStone(new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bump, bumpScale: 2, roughness: 0.9, color: '#fff3e2' }));
     this.ground = new THREE.Mesh(g, mat);
     this.ground.receiveShadow = true;
     this.ground.name = 'ground';
@@ -476,7 +478,7 @@ export class World {
   }
 
   // ------------------------------------------------------------------ 每帧更新
-  update(dt, day, focus) {
+  update(dt, day, focus, viewDist = 10) {
     const sky = day.skyColors();
     this.skyUniforms.top.value.copy(sky.top);
     this.skyUniforms.horizon.value.copy(sky.horizon);
@@ -492,6 +494,16 @@ export class World {
     this.focus.copy(focus);
     this.sun.position.copy(this.focus).addScaledVector(dir, 60);
     this.sun.target.position.copy(this.focus);
+    // 镜头越近，阴影覆盖范围越小、精度越高（近景能看清羽毛投下的影子）
+    const want = clamp(Math.pow(2, Math.ceil(Math.log2(Math.max(0.5, viewDist * 0.8)) * 2) / 2), 0.7, 11);
+    if (want > this.shadowHalf * 1.01 || want < this.shadowHalf * 0.65) {
+      this.shadowHalf = want;
+      const sc = this.sun.shadow.camera;
+      sc.left = sc.bottom = -want; sc.right = sc.top = want;
+      sc.updateProjectionMatrix();
+      this.sun.shadow.normalBias = 0.0006 + want * 0.0009;
+      this.sun.shadow.bias = -0.00002 - want * 0.00003;
+    }
     if (sunUp) {
       const gold = sky.golden;
       this.sun.color.set('#fff3dc').lerp(new THREE.Color('#ffb36b'), gold * 0.8);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { applyPose, POSES, PREEN_SPOTS } from './Poses.js';
+import { PigeonModel } from './PigeonModel.js';
 import { BIO } from '../config.js';
 import { clamp, lerp, rand, randInt, pick, chance, smoothstep, wrapAngle, dist2D } from '../utils/math.js';
 
@@ -12,6 +13,7 @@ import { clamp, lerp, rand, randInt, pick, chance, smoothstep, wrapAngle, dist2D
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const _v = V3();
+const TIP = PigeonModel.billTip(1.22);
 
 // ---------------------------------------------------------------- 导航：步行或飞行到目标
 export class Nav {
@@ -324,8 +326,8 @@ export class Drink extends Behavior {
     const reach = V3(0, W.pool.waterY - 0.004, 0.115);
     if (this.state === 'down' || this.state === 'sip') {
       this.pose('stand', {
-        bodyPitch: -0.12, bodyHeight: 0.095,
-        head: V3(0, reach.y + 0.026, reach.z - 0.03), headPitch: 1.22, headYaw: 0, headRoll: 0,
+        bodyPitch: -0.02, bodyHeight: 0.092,
+        head: V3(0, reach.y - TIP.y, reach.z - TIP.z), headPitch: 1.22, headYaw: 0, headRoll: 0,
         tailPitch: 0.05,
       });
       p.anim.lookAround = false;
@@ -517,7 +519,7 @@ export class Sunbathe extends Behavior {
       bodyHeight: 0.06, bodyRoll: s * 0.55 * k, fluff: 0.8,
       raiseL: s > 0 ? 0.75 * k : 0, foldL: s > 0 ? 1 - 0.75 * k : 1,
       raiseR: s < 0 ? 0.75 * k : 0, foldR: s < 0 ? 1 - 0.75 * k : 1,
-      tailSpread: 0.85 * k, head: V3(s * 0.02, 0.135, 0.06), headRoll: s * 0.5 * k, lid: 0.6 * k,
+      tailSpread: 0.85 * k, head: V3(s * -0.02, 0.150, 0.062), headRoll: s * 0.5 * k, lid: 0.6 * k,
     });
     this.p.anim.legMode = 'sit';
     this.p.cold = Math.max(0, this.p.cold - dt * 0.02);
@@ -892,7 +894,7 @@ export class Incubate extends Behavior {
     // 坐在巢上：身体压低，蓬松腹羽覆盖卵（孵卵斑直接贴着卵）
     this.tt += dt;
     const night = ctx.day.isNight;
-    this.pose('incubate', night ? { lid: 1, fluff: 0.8, head: V3(0, 0.14, 0.04), headPitch: 0.5 } : { lid: Math.max(0, Math.sin(this.tt * 0.3)) * 0.5 });
+    this.pose('incubate', night ? { lid: 1, fluff: 0.8, head: V3(0, 0.138, 0.060), headPitch: 0.4 } : { lid: Math.max(0, Math.sin(this.tt * 0.3)) * 0.5 });
     p.anim.lookAround = !night;
     p.anim.legMode = 'sit';
     if (pr.stage === 'nesting') {
@@ -1179,7 +1181,7 @@ export class Sleep extends Behavior {
   update(dt, ctx) {
     const p = this.p;
     // 睡觉时把头缩进肩羽、蓬起全身羽毛保温，常单脚站立
-    this.pose(this.oneLeg ? 'oneLeg' : 'sleep', { lid: 1, fluff: 1, head: V3(0, 0.138, 0.032), headPitch: 0.6 });
+    this.pose(this.oneLeg ? 'oneLeg' : 'sleep', { lid: 1, fluff: 1 });
     p.anim.legMode = this.oneLeg ? 'oneLeg' : 'sit';
     p.anim.lookAround = false;
     p.say(this.oneLeg ? '单脚站着睡觉，头缩进蓬松的颈羽里' : '伏在窗台上睡觉，羽毛蓬成一个球');

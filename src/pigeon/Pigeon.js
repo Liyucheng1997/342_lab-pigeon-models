@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { PigeonModel } from './PigeonModel.js';
 import { PigeonAnimator } from './PigeonAnimator.js';
+import { POSES } from './Poses.js';
 import { Brain } from './Brain.js';
 import { BIO, FLIGHT_SCALE } from '../config.js';
 import { clamp, lerp, damp, dampAngle, wrapAngle, rand, gaussian, smoothstep, TAU } from '../utils/math.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const _head = V3();
 const _v = V3(), _v2 = V3(), _v3 = V3();
 
 let NEXT_ID = 1;
@@ -31,11 +33,7 @@ export class Pigeon {
     this.massKg = (this.sex === 'male' ? 0.34 : 0.3) * this.size ** 3;
 
     this.model = new PigeonModel({ morph: this.morph, sex: this.sex, seed: this.id * 31 + 7, size: this.size });
-    if (this.juvenile) {
-      // 幼鸽：颈部几乎没有金属光泽，虹膜偏暗，蜡膜小
-      this.model.neckMaterial.iridescence = 0.15;
-      this.model.eyeMaterial.color.set('#7a6a60');
-    }
+    if (this.juvenile) this.model.setJuvenile();
     this.anim = new PigeonAnimator(this.model);
     this.anim.groundY = (x, z) => this.surfaceY;
     this.world.scene.add(this.model.root);
@@ -511,7 +509,10 @@ export class Pigeon {
       const dh = Math.hypot(tgtPos.x - this.pos.x, tgtPos.z - this.pos.z);
       if ((dy < 0.06 && dh < 0.25) || F.t > 30) this._touchDown(T);
     }
-    anim.set({ bodyPitch: bodyPitch, bodyRoll: roll, bodyHeight: 0.1, head: new THREE.Vector3(0, 0.125, 0.105), headPitch: -0.05 - bodyPitch * 0.9, headYaw: 0, headRoll: -roll * 0.8 });
+    // 头相对躯干的位置固定（颈前伸），视线保持水平，拉平着陆时略低头看落点
+    const cp = Math.cos(bodyPitch), sp = Math.sin(bodyPitch);
+    const hy = 0.014, hz = 0.106;
+    anim.set({ bodyPitch: bodyPitch, bodyRoll: roll, bodyHeight: 0.1, head: _head.set(0, 0.1 + hy * cp - hz * sp, hy * sp + hz * cp), headPitch: 0.03 + Math.max(0, -bodyPitch) * 0.35, headYaw: 0, headRoll: -roll * 0.8 });
     anim.speed.body = F.phase === 'land' ? 6 : 4;
     anim.lookAround = false;
     if (F.alarm && F.t > 8 && T.kind !== 'circle') F.alarm = false;
@@ -523,7 +524,7 @@ export class Pigeon {
     this.anim.legMode = 'ground';
     this.anim.speed.body = 8;
     this.anim.lookAround = true;
-    this.anim.set({ foldL: 1, foldR: 1, tailSpread: 0.2, spread: 1, sweep: 0, tailYaw: 0, bodyRoll: 0, bodyPitch: -0.38, head: new THREE.Vector3(0, 0.18, 0.074), headPitch: 0.15 });
+    this.anim.set({ foldL: 1, foldR: 1, tailSpread: 0.2, spread: 1, sweep: 0, tailYaw: 0, bodyRoll: 0, bodyPitch: POSES.stand.bodyPitch, head: POSES.stand.head, headPitch: POSES.stand.headPitch });
     this.vel.set(0, 0, 0);
     if (T.perch) {
       if (T.perch.occupant && T.perch.occupant !== this) {

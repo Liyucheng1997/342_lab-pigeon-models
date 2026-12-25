@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { World } from './world/World.js';
 import { DayCycle } from './world/DayCycle.js';
 import { Feeder, Pedestrian, Falcon } from './world/Actors.js';
 import { Flock } from './pigeon/Flock.js';
 import { Sounds } from './audio/Sounds.js';
 import { UI } from './ui/UI.js';
+import { initFeatherAtlas } from './pigeon/FeatherAtlas.js';
+import { LIGHT_PRESETS, PhotoPipeline, bakeEnvironment } from './render/Studio.js';
 import { rand, chance, damp } from './utils/math.js';
 
 // =====================================================================================
@@ -15,7 +16,7 @@ import { rand, chance, damp } from './utils/math.js';
 class App {
   constructor() {
     const container = document.getElementById('app');
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.shadowMap.enabled = true;
@@ -25,8 +26,12 @@ class App {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    initFeatherAtlas(this.renderer);
+    this.photo = new PhotoPipeline(this.renderer);
+    this.photo.aperture = 0;
+    const bakeEnv = () => { this.scene.environment = bakeEnvironment(this.renderer, LIGHT_PRESETS.sun).texture; };
+    bakeEnv();
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(bakeEnv));
     this.scene.environmentIntensity = 0.5;
 
     this.camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.02, 1200);
@@ -77,7 +82,10 @@ class App {
     this.camera.position.set(p0.x + 1.2, 0.75, p0.z + 1.6);
 
     addEventListener('resize', () => this._resize());
-    this.renderer.setAnimationLoop(() => this._frame());
+    const run = () => { if (!this.renderer.getContext().isContextLost()) this._frame(); };
+    this.renderer.setAnimationLoop(run);
+    // 丢失瞬间抛出的异常会让帧循环停掉，恢复后重新挂上
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => { this.renderer.setAnimationLoop(null); setTimeout(() => this.renderer.setAnimationLoop(run)); });
     setTimeout(() => {
       const l = document.getElementById('loading');
       l.style.opacity = 0;
@@ -281,13 +289,16 @@ class App {
       for (const p of this.flock.pigeons) p.model.finalize();
     }
     this._updateCamera(dt);
-    this.world.update(dt * Math.max(this.speed, 0.0001), this.day, this.controls.target);
+    this.world.update(dt * Math.max(this.speed, 0.0001), this.day, this.controls.target, this.camera.position.distanceTo(this.controls.target));
     if (!render) return;
-    this.scene.environmentIntensity = 0.12 + 0.45 * this.day.daylight;
+    this.scene.environmentIntensity = 0.06 + 0.62 * this.day.daylight;
     this.renderer.toneMappingExposure = 0.95 + (1 - this.day.daylight) * 0.35;
     this.sounds.setAmbience(this.day.daylight);
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    // 特写时用长焦浅景深，其余镜头全景清晰
+    this.photo.aperture = damp(this.photo.aperture, this.camMode === 'close' ? 0.8 : 0, 3, dt);
+    this.photo.enabled = this.photo.aperture > 0.03;
+    this.photo.render(this.scene, this.camera, this.camera.position.distanceTo(this.controls.target));
     this.ui.update(dt);
   }
 
@@ -297,7 +308,7 @@ class App {
     const target = p.pos.clone();
     target.y += p.mode === 'air' ? 0.1 : 0.13;
     const t = this.controls.target;
-    const k = 1 - Math.exp(-dt * (p.mode === 'air' ? 14 : 3.5));
+    const k = 1 - Math.exp(-dt * (p.mode === 'air' ? (this.camMode === 'close' ? 45 : 14) : 3.5));
     const delta = target.sub(t).multiplyScalar(k);
     t.add(delta);
     this.camera.position.add(delta);
